@@ -1987,6 +1987,9 @@ func CopyURL(ctx context.Context, fdst fs.Fs, dstFileName string, url string, au
 			if err == nil {
 				return errors.New("CopyURL failed: file already exist")
 			}
+			if !errors.Is(err, fs.ErrorObjectNotFound) && !errors.Is(err, fs.ErrorDirNotFound) {
+				return fmt.Errorf("CopyURL failed: checking destination %q: %w", dstFileName, err)
+			}
 		}
 		dst, err = RcatSize(ctx, fdst, dstFileName, in, size, modTime, nil)
 		return err

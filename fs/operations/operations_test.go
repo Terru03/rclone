@@ -979,6 +979,38 @@ func TestCopyURL(t *testing.T) {
 	fstest.CheckListingWithPrecision(t, r.Fremote, []fstest.Item{file1, file2, fstest.NewItem(urlFileName, contents, t1), fstest.NewItem(headerFilename, contents, t1)}, nil, fs.ModTimeNotSupported)
 }
 
+type copyURLLookupErrorFs struct {
+	fs.Fs
+	err error
+}
+
+func (f copyURLLookupErrorFs) NewObject(context.Context, string) (fs.Object, error) {
+	return nil, f.err
+}
+
+func TestCopyURLNoClobberReturnsLookupError(t *testing.T) {
+	ctx := context.Background()
+	r := fstest.NewRun(t)
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, "new contents")
+	}))
+	defer ts.Close()
+
+	r.Mkdir(ctx, r.Fremote)
+	existing := r.WriteFile("existing", "original contents", t1)
+	require.NoError(t, operations.CopyFile(ctx, r.Fremote, r.Flocal, existing.Path, existing.Path))
+	lookupErr := errors.New("destination lookup failed")
+	destination := copyURLLookupErrorFs{Fs: r.Fremote, err: lookupErr}
+
+	_, err := operations.CopyURL(ctx, destination, existing.Path, ts.URL, false, false, true)
+	require.ErrorIs(t, err, lookupErr)
+	r.CheckRemoteItems(t, existing)
+
+	created, err := operations.CopyURL(ctx, r.Fremote, "new", ts.URL, false, false, true)
+	require.NoError(t, err)
+	require.Equal(t, "new", created.Remote())
+}
+
 func TestCopyURLDownloadHeaders(t *testing.T) {
 	ctx := context.Background()
 	ctx, ci := fs.AddConfig(ctx)
