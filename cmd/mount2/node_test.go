@@ -6,7 +6,44 @@ import (
 	"context"
 	"os"
 	"testing"
+
+	"github.com/rclone/rclone/backend/local"
+	"github.com/rclone/rclone/fs/config/configmap"
+	"github.com/rclone/rclone/vfs"
+	"github.com/stretchr/testify/require"
 )
+
+func TestReaddirUsesVFSInodes(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(dir+"/file.txt", []byte("hello"), 0600))
+	require.NoError(t, os.Mkdir(dir+"/subdir", 0700))
+	localFs, err := local.NewFs(ctx, "local", dir, configmap.Simple{})
+	require.NoError(t, err)
+	v := vfs.New(ctx, localFs, nil)
+	t.Cleanup(v.Shutdown)
+	root, err := v.Root()
+	require.NoError(t, err)
+	stream, errno := (&Node{node: root}).Readdir(ctx)
+	require.Zero(t, errno)
+	defer stream.Close()
+
+	seen := map[string]uint64{}
+	for stream.HasNext() {
+		entry, errno := stream.Next()
+		require.Zero(t, errno)
+		if entry.Name == "." || entry.Name == ".." {
+			continue
+		}
+		node, err := v.Stat(entry.Name)
+		require.NoError(t, err)
+		require.NotZero(t, entry.Ino, entry.Name)
+		require.Equal(t, node.Inode(), entry.Ino, entry.Name)
+		seen[entry.Name] = entry.Ino
+	}
+	require.Len(t, seen, 2)
+	require.NotEqual(t, seen["file.txt"], seen["subdir"])
+}
 
 // TestDirStreamSeekdir checks that Seekdir repositions the snapshot directory
 // stream to an arbitrary offset. A kernel-NFS-exported mount needs this for

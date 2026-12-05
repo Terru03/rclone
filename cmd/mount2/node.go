@@ -250,7 +250,7 @@ func (ds *dirStream) Next() (de fuse.DirEntry, errno syscall.Errno) {
 			Ino:  0, // FIXME
 		}, 0
 	}
-	fi := ds.nodes[ds.i-2]
+	fi := ds.nodes[ds.i-2].(vfs.Node)
 	de = fuse.DirEntry{
 		// Mode is the file's mode. Only the high bits (e.g. S_IFDIR)
 		// are considered.
@@ -260,7 +260,7 @@ func (ds *dirStream) Next() (de fuse.DirEntry, errno syscall.Errno) {
 		Name: path.Base(fi.Name()),
 
 		// Ino is the inode number.
-		Ino: 0, // FIXME
+		Ino: fi.Inode(),
 	}
 	ds.i++
 	return de, 0
