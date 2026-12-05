@@ -979,6 +979,24 @@ func TestCopyURL(t *testing.T) {
 	fstest.CheckListingWithPrecision(t, r.Fremote, []fstest.Item{file1, file2, fstest.NewItem(urlFileName, contents, t1), fstest.NewItem(headerFilename, contents, t1)}, nil, fs.ModTimeNotSupported)
 }
 
+func TestCopyURLRejectsMissingHeaderFilename(t *testing.T) {
+	ctx := context.Background()
+	ft := fstest.NewRun(t)
+	ft.Mkdir(ctx, ft.Fremote)
+	for _, disposition := range []string{"attachment", `attachment; filename=""`} {
+		t.Run(disposition, func(t *testing.T) {
+			ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Disposition", disposition)
+				_, _ = io.WriteString(w, "body")
+			}))
+			defer ts.Close()
+			_, err := operations.CopyURL(ctx, ft.Fremote, "", ts.URL, true, true, false)
+			require.ErrorContains(t, err, "filename not found in the Content-Disposition header")
+		})
+	}
+	ft.CheckRemoteItems(t)
+}
+
 func TestCopyURLDownloadHeaders(t *testing.T) {
 	ctx := context.Background()
 	ctx, ci := fs.AddConfig(ctx)
