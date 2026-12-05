@@ -335,6 +335,47 @@ func TestMergeDeleteMarkersWithURLEncodedKeys(t *testing.T) {
 	assert.Equal(t, want, got)
 }
 
+func TestHetznerBucketConflictChecksAccess(t *testing.T) {
+	for _, status := range []int{http.StatusOK, http.StatusForbidden, http.StatusNotFound} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			ctx := context.Background()
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				assert.Equal(t, "/example", r.URL.Path)
+				switch r.Method {
+				case http.MethodPut:
+					w.Header().Set("Content-Type", "application/xml")
+					w.WriteHeader(http.StatusConflict)
+					_, _ = io.WriteString(w, "<Error><Code>BucketAlreadyExists</Code></Error>")
+				case http.MethodHead:
+					w.WriteHeader(status)
+				default:
+					t.Errorf("unexpected method %s", r.Method)
+					w.WriteHeader(http.StatusMethodNotAllowed)
+				}
+			}))
+			defer srv.Close()
+
+			f := &Fs{
+				opt:   Options{Provider: "Hetzner"},
+				cache: bucket.NewCache(),
+				pacer: fs.NewPacer(ctx, nil),
+				c: s3.New(s3.Options{
+					Region:       "us-east-1",
+					BaseEndpoint: aws.String(srv.URL),
+					UsePathStyle: true,
+					Credentials:  aws.AnonymousCredentials{},
+				}),
+			}
+			err := f.makeBucket(ctx, "example")
+			if status == http.StatusOK {
+				require.NoError(t, err)
+			} else {
+				require.ErrorContains(t, err, "BucketAlreadyExists")
+			}
+		})
+	}
+}
+
 func TestVersionsListStorageClass(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, `<ListVersionsResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">

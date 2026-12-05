@@ -3017,6 +3017,17 @@ func (f *Fs) makeBucket(ctx context.Context, bucket string) error {
 				if f.opt.UseAlreadyExists.Value {
 					// We can trust BucketAlreadyExists to mean not owned by us, so make it non retriable
 					err = fserrors.NoRetryError(err)
+				} else if f.opt.Provider == "Hetzner" {
+					// Hetzner returns the same conflict for buckets we can and cannot access.
+					found, checkErr := f.bucketExists(ctx, bucket)
+					switch {
+					case found:
+						err = nil
+					case checkErr != nil && getHTTPStatusCode(checkErr) != http.StatusForbidden:
+						err = checkErr
+					default:
+						err = fserrors.NoRetryError(err)
+					}
 				} else {
 					// We can't trust BucketAlreadyExists to mean not owned by us, so ignore it
 					err = nil
