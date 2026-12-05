@@ -82,6 +82,14 @@ func TestRun_CallsCopyURL_WithAutoFilename_AndPropagatesError(t *testing.T) {
 	assert.Equal(t, int32(1), called.Load())
 }
 
+func TestRunURLS_RequiresDestination(t *testing.T) {
+	t.Cleanup(resetGlobals)
+	resetGlobals()
+
+	err := runURLS([]string{"urls.csv"})
+	require.ErrorContains(t, err, "destination is required with --urls")
+}
+
 func TestRunURLS_ErrorsWithStdoutAndWithPrintFilename(t *testing.T) {
 	t.Cleanup(resetGlobals)
 	resetGlobals()

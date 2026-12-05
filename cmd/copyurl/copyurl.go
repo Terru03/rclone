@@ -115,6 +115,9 @@ func runURLS(args []string) (err error) {
 	if printFilename {
 		return errors.New("can't use --print-filename with --urls")
 	}
+	if len(args) < 2 {
+		return errors.New("destination is required with --urls")
+	}
 	dstFs := cmd.NewFsDir(args[1:])
 
 	f, err := os.Open(args[0])
