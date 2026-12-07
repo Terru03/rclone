@@ -43,6 +43,7 @@ import (
 	"github.com/rclone/rclone/lib/rest"
 
 	"golang.org/x/oauth2"
+	"golang.org/x/text/unicode/norm"
 )
 
 // Global constants
@@ -324,7 +325,7 @@ func NewFs(ctx context.Context, name, root string, m configmap.Mapper) (fs.Fs, e
 	// Trailing slash signals us to optimize out one file check
 	rootIsDir := strings.HasSuffix(root, "/")
 	// However the f.root string should not have leading or trailing slashes
-	root = strings.Trim(root, "/")
+	root = norm.NFC.String(strings.Trim(root, "/"))
 
 	ci := fs.GetConfig(ctx)
 	f := &Fs{
@@ -519,9 +520,9 @@ func (f *Fs) accessToken() (string, error) {
 	return token.AccessToken, nil
 }
 
-// absPath converts root-relative remote to absolute home path
+// absPath converts a root-relative remote to the NFC path Mail.ru accepts.
 func (f *Fs) absPath(remote string) string {
-	return path.Join("/", f.root, remote)
+	return norm.NFC.String(path.Join("/", f.root, remote))
 }
 
 // relPath converts absolute home path to root-relative remote
@@ -1390,6 +1391,9 @@ func (f *Fs) Move(ctx context.Context, src fs.Object, remote string) (fs.Object,
 
 	srcPath := srcObj.absPath()
 	dstPath := f.absPath(remote)
+	if srcPath == dstPath {
+		return f.NewObject(ctx, remote)
+	}
 
 	err := f.mkParentDirs(ctx, dstPath)
 	if err != nil {
@@ -2013,7 +2017,7 @@ func (o *Object) readMetaData(ctx context.Context, force bool) error {
 	if !ok || dirSize >= 0 {
 		return fs.ErrorIsDir
 	}
-	if newObj.remote != o.remote {
+	if norm.NFC.String(newObj.remote) != norm.NFC.String(o.remote) {
 		return fmt.Errorf("file %q path has changed to %q", o.remote, newObj.remote)
 	}
 	o.hasMetaData = true
