@@ -11,8 +11,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rclone/rclone/backend/mailru/api"
 	"github.com/rclone/rclone/backend/mailru/mrhash"
 	"github.com/rclone/rclone/fs"
+	"github.com/rclone/rclone/lib/encoder"
 	"github.com/rclone/rclone/lib/multipart"
 	"github.com/rclone/rclone/lib/pacer"
 	"github.com/rclone/rclone/lib/rest"
@@ -20,6 +22,31 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/oauth2"
 )
+
+func TestBinaryListingDecodesNames(t *testing.T) {
+	for _, name := range []string{"report:final", "report\uff1afinal"} {
+		t.Run(name, func(t *testing.T) {
+			enc := encoder.EncodeColon
+			encoded := enc.FromStandardName(name)
+			record := api.NewBinWriter()
+			record.Write([]byte{api.ListParseReadItem, api.ListItemFolder, 0})
+			record.WritePu32(int64(len(encoded)))
+			record.Write([]byte(encoded))
+			record.WritePu32(0)
+			record.WritePu32(0)
+			tree := treeState{
+				f:       &Fs{opt: Options{Enc: enc}, ci: fs.GetConfig(context.Background())},
+				r:       api.NewBinReader(record.Reader()),
+				currDir: "/",
+				level:   1,
+			}
+
+			entry, err := tree.NextRecord()
+			require.NoError(t, err)
+			assert.Equal(t, name, entry.Remote())
+		})
+	}
+}
 
 // TestUploadRetry checks that an upload from a seekable pooled buffer
 // whose first attempt fails with a retriable error is retried with the
