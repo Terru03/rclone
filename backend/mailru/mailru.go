@@ -1477,8 +1477,8 @@ func (f *Fs) DirMove(ctx context.Context, src fs.Fs, srcRemote, dstRemote string
 	dstPath := f.absPath(dstRemote)
 	// fs.Debugf(srcFs, "DirMove [%s]%q --> [%s]%q\n", srcRemote, srcPath, dstRemote, dstPath)
 
-	// Refuse to move to or from the root
-	if len(srcPath) <= len(srcFs.root) || len(dstPath) <= len(f.root) {
+	// Refuse to move to or from the account root.
+	if srcPath == "/" || dstPath == "/" {
 		fs.Debugf(src, "DirMove error: Can't move root")
 		return errors.New("can't move root directory")
 	}
