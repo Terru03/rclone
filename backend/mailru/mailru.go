@@ -1304,7 +1304,7 @@ func (f *Fs) Copy(ctx context.Context, src fs.Object, remote string) (fs.Object,
 	}
 
 	data := url.Values{}
-	data.Set("home", f.opt.Enc.FromStandardPath(srcPath))
+	data.Set("home", srcObj.fs.opt.Enc.FromStandardPath(srcPath))
 	data.Set("folder", f.opt.Enc.FromStandardPath(parentDir(dstPath)))
 	data.Set("email", f.opt.Username)
 	data.Set("x-email", f.opt.Username)
@@ -1346,7 +1346,7 @@ func (f *Fs) Copy(ctx context.Context, src fs.Object, remote string) (fs.Object,
 	tmpPath := f.opt.Enc.ToStandardPath(response.Body)
 	if tmpPath != dstPath {
 		// fs.Debugf(f, "rename temporary file %q -> %q\n", tmpPath, dstPath)
-		err = f.moveItemBin(ctx, tmpPath, dstPath, "rename temporary file")
+		err = f.moveItemBin(ctx, f, tmpPath, dstPath, "rename temporary file")
 		if err != nil {
 			_ = f.delete(ctx, tmpPath, false) // ignore error
 			return nil, err
@@ -1396,7 +1396,7 @@ func (f *Fs) Move(ctx context.Context, src fs.Object, remote string) (fs.Object,
 		return nil, err
 	}
 
-	err = f.moveItemBin(ctx, srcPath, dstPath, "move file")
+	err = f.moveItemBin(ctx, srcObj.fs, srcPath, dstPath, "move file")
 	if err != nil {
 		return nil, err
 	}
@@ -1405,7 +1405,7 @@ func (f *Fs) Move(ctx context.Context, src fs.Object, remote string) (fs.Object,
 }
 
 // move/rename an object using BIN protocol
-func (f *Fs) moveItemBin(ctx context.Context, srcPath, dstPath, opName string) error {
+func (f *Fs) moveItemBin(ctx context.Context, srcFs *Fs, srcPath, dstPath, opName string) error {
 	token, err := f.accessToken()
 	if err != nil {
 		return err
@@ -1418,7 +1418,7 @@ func (f *Fs) moveItemBin(ctx context.Context, srcPath, dstPath, opName string) e
 	req := api.NewBinWriter()
 	req.WritePu16(api.OperationRename)
 	req.WritePu32(0) // old revision
-	req.WriteString(f.opt.Enc.FromStandardPath(srcPath))
+	req.WriteString(srcFs.opt.Enc.FromStandardPath(srcPath))
 	req.WritePu32(0) // new revision
 	req.WriteString(f.opt.Enc.FromStandardPath(dstPath))
 	req.WritePu32(0) // dunno
@@ -1498,7 +1498,7 @@ func (f *Fs) DirMove(ctx context.Context, src fs.Fs, srcRemote, dstRemote string
 		return err
 	}
 
-	return f.moveItemBin(ctx, srcPath, dstPath, "directory move")
+	return f.moveItemBin(ctx, srcFs, srcPath, dstPath, "directory move")
 }
 
 // PublicLink generates a public link to the remote path (usually readable by anyone)
