@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rclone/rclone/backend/mailru/api"
 	"github.com/rclone/rclone/backend/mailru/mrhash"
 	"github.com/rclone/rclone/fs"
 	"github.com/rclone/rclone/lib/multipart"
@@ -20,6 +21,54 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/oauth2"
 )
+
+func TestSetModTimeKeepsCachedTimeOnFailure(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status byte
+	}{
+		{"rejected", api.AddResultInvalidName},
+		{"accepted", api.AddResultOK},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			oldTime := time.Unix(100, 0)
+			newTime := time.Unix(200, 125)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				assert.Equal(t, http.MethodPost, r.Method)
+				data := api.NewBinReader(r.Body)
+				assert.Equal(t, int64(api.OperationAddFile), data.ReadPu32())
+				assert.Zero(t, data.ReadPu32())
+				assert.Equal(t, "/file\x00", string(data.ReadBytesByLength()))
+				assert.Zero(t, data.ReadULong())
+				assert.Equal(t, newTime.Unix(), data.ReadDate().Unix())
+				assert.NoError(t, data.Error())
+				_, _ = w.Write([]byte{tc.status})
+			}))
+			defer server.Close()
+			f := &Fs{
+				srv:        rest.NewClient(server.Client()),
+				source:     oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test"}),
+				pacer:      fs.NewPacer(ctx, pacer.NewDefault(pacer.MinSleep(time.Millisecond))),
+				metaURL:    server.URL,
+				metaExpiry: time.Now().Add(time.Hour),
+			}
+			o := &Object{
+				fs: f, remote: "file", hasMetaData: true, modTime: oldTime,
+				mrHash: make([]byte, mrhash.Size),
+			}
+
+			err := o.SetModTime(ctx, newTime)
+			if tc.status == api.AddResultOK {
+				require.NoError(t, err)
+				assert.Equal(t, newTime.Truncate(time.Second), o.ModTime(ctx))
+			} else {
+				require.ErrorIs(t, err, ErrorInvalidName)
+				assert.Equal(t, oldTime, o.ModTime(ctx))
+			}
+		})
+	}
+}
 
 // TestUploadRetry checks that an upload from a seekable pooled buffer
 // whose first attempt fails with a retriable error is retried with the

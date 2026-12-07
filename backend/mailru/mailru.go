@@ -1361,7 +1361,7 @@ func (f *Fs) Copy(ctx context.Context, src fs.Object, remote string) (fs.Object,
 	err = dstObj.readMetaData(ctx, true)
 	if err == nil && dstObj.modTime != srcObj.modTime {
 		dstObj.modTime = srcObj.modTime
-		err = dstObj.addFileMetaData(ctx, true)
+		err = dstObj.addFileMetaData(ctx, true, dstObj.modTime)
 	}
 	if err != nil {
 		dstObj = nil
@@ -1774,7 +1774,7 @@ func (o *Object) Update(ctx context.Context, in io.Reader, src fs.ObjectInfo, op
 	// here too to keep the in-memory modtime identical to the one a
 	// fresh listing returns.
 	o.modTime = src.ModTime(ctx).Truncate(time.Second)
-	return o.addFileMetaData(ctx, true)
+	return o.addFileMetaData(ctx, true, o.modTime)
 }
 
 // eligibleForSpeedup checks whether file is eligible for speedup method (put by hash)
@@ -1836,7 +1836,7 @@ func (o *Object) putByHash(ctx context.Context, mrHash []byte, info fs.ObjectInf
 	oNew.mrHash = mrHash
 	oNew.size = info.Size()
 	oNew.modTime = info.ModTime(ctx)
-	if err := oNew.addFileMetaData(ctx, true); err != nil {
+	if err := oNew.addFileMetaData(ctx, true, oNew.modTime); err != nil {
 		fs.Debugf(o, "Cannot put by hash from %s, performing upload", method)
 		return false
 	}
@@ -2086,11 +2086,15 @@ func (o *Object) SetModTime(ctx context.Context, modTime time.Time) error {
 	// The server stores modtimes with second precision so truncate
 	// here too to keep the in-memory modtime identical to the one a
 	// fresh listing returns.
-	o.modTime = modTime.Truncate(time.Second)
-	return o.addFileMetaData(ctx, true)
+	modTime = modTime.Truncate(time.Second)
+	if err := o.addFileMetaData(ctx, true, modTime); err != nil {
+		return err
+	}
+	o.modTime = modTime
+	return nil
 }
 
-func (o *Object) addFileMetaData(ctx context.Context, overwrite bool) error {
+func (o *Object) addFileMetaData(ctx context.Context, overwrite bool, modTime time.Time) error {
 	if len(o.mrHash) != mrhash.Size {
 		return mrhash.ErrorInvalidHash
 	}
@@ -2108,7 +2112,7 @@ func (o *Object) addFileMetaData(ctx context.Context, overwrite bool) error {
 	req.WritePu16(0) // revision
 	req.WriteString(o.fs.opt.Enc.FromStandardPath(o.absPath()))
 	req.WritePu64(o.size)
-	req.WriteP64(o.modTime.Unix())
+	req.WriteP64(modTime.Unix())
 	req.WritePu32(0)
 	req.Write(o.mrHash)
 
