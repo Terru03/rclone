@@ -579,13 +579,13 @@ func (f *Fs) metaServer(ctx context.Context) (string, error) {
 
 // readBodyWord reads the single line response to completion
 // and extracts the first word from the first line.
-func readBodyWord(res *http.Response) (word string, err error) {
-	var body []byte
-	body, err = rest.ReadBody(res)
-	if err == nil {
-		line := strings.Trim(string(body), " \r\n")
-		word = strings.Split(line, " ")[0]
+func readBodyWord(res *http.Response) (string, error) {
+	body, err := rest.ReadBody(res)
+	if err != nil {
+		return "", err
 	}
+	line := strings.Trim(string(body), " \r\n")
+	word, _, _ := strings.Cut(line, " ")
 	if word == "" {
 		return "", errors.New("empty reply from dispatcher")
 	}
