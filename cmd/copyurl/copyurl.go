@@ -2,6 +2,7 @@
 package copyurl
 
 import (
+	"bufio"
 	"context"
 	"encoding/csv"
 	"errors"
@@ -122,7 +123,12 @@ func runURLS(args []string) (err error) {
 		return fmt.Errorf("failed to open .csv file: %w", err)
 	}
 	defer fs.CheckClose(f, &err)
-	reader := csv.NewReader(f)
+	input := bufio.NewReader(f)
+	const utf8BOM = "\ufeff"
+	if prefix, _ := input.Peek(len(utf8BOM)); string(prefix) == utf8BOM {
+		_, _ = input.Discard(len(utf8BOM))
+	}
+	reader := csv.NewReader(input)
 	reader.FieldsPerRecord = -1
 	urlList, err := reader.ReadAll()
 	if err != nil {

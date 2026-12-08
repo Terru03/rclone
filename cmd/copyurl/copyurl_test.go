@@ -155,3 +155,20 @@ func TestRunURLS_ProcessesCSV_ParallelCalls_AndAggregatesError(t *testing.T) {
 		seen,
 	)
 }
+
+func TestRunURLS_AcceptsUTF8BOMBeforeQuotedField(t *testing.T) {
+	t.Cleanup(resetGlobals)
+	resetGlobals()
+	csvPath := filepath.Join(t.TempDir(), "urls.csv")
+	const url = "https://example.com/photo"
+	require.NoError(t, os.WriteFile(csvPath, []byte("\ufeff\""+url+"\",photo.jpg\n"), 0600))
+	var called atomic.Bool
+	copyURL = func(_ context.Context, _ fs.Fs, name, gotURL string, _, _, _ bool) (fs.Object, error) {
+		called.Store(true)
+		assert.Equal(t, url, gotURL)
+		assert.Equal(t, "photo.jpg", name)
+		return nil, nil
+	}
+	require.NoError(t, runURLS([]string{csvPath, t.TempDir()}))
+	require.True(t, called.Load())
+}
