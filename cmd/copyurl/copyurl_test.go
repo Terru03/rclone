@@ -98,6 +98,25 @@ func TestRunURLS_ErrorsWithStdoutAndWithPrintFilename(t *testing.T) {
 	assert.Contains(t, err.Error(), "can't use --print-filename with --urls")
 }
 
+func TestRunURLSRejectsRowsWithMoreThanTwoFields(t *testing.T) {
+	t.Cleanup(resetGlobals)
+	resetGlobals()
+
+	path := filepath.Join(t.TempDir(), "urls.csv")
+	content := "https://example.com/a,a.txt\n\nhttps://example.com/b,b.txt,extra.txt\n"
+	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+
+	var calls atomic.Int32
+	copyURL = func(context.Context, fs.Fs, string, string, bool, bool, bool) (fs.Object, error) {
+		calls.Add(1)
+		return nil, nil
+	}
+
+	err := runURLS([]string{path, t.TempDir()})
+	require.ErrorContains(t, err, "line 3: expected a URL and optional filename, got 3 fields")
+	require.Zero(t, calls.Load())
+}
+
 func TestRunURLS_ProcessesCSV_ParallelCalls_AndAggregatesError(t *testing.T) {
 	t.Cleanup(resetGlobals)
 	resetGlobals()

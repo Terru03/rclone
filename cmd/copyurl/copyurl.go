@@ -6,6 +6,7 @@ import (
 	"encoding/csv"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 
@@ -115,8 +116,6 @@ func runURLS(args []string) (err error) {
 	if printFilename {
 		return errors.New("can't use --print-filename with --urls")
 	}
-	dstFs := cmd.NewFsDir(args[1:])
-
 	f, err := os.Open(args[0])
 	if err != nil {
 		return fmt.Errorf("failed to open .csv file: %w", err)
@@ -124,11 +123,23 @@ func runURLS(args []string) (err error) {
 	defer fs.CheckClose(f, &err)
 	reader := csv.NewReader(f)
 	reader.FieldsPerRecord = -1
-	urlList, err := reader.ReadAll()
-	if err != nil {
-		return fmt.Errorf("failed reading .csv file: %w", err)
+	var urlList [][]string
+	for {
+		entry, err := reader.Read()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return fmt.Errorf("failed reading .csv file: %w", err)
+		}
+		if len(entry) > 2 {
+			line, _ := reader.FieldPos(0)
+			return fmt.Errorf("line %d: expected a URL and optional filename, got %d fields", line, len(entry))
+		}
+		urlList = append(urlList, entry)
 	}
 
+	dstFs := cmd.NewFsDir(args[1:])
 	ec := errcount.New()
 	g, gCtx := errgroup.WithContext(context.Background())
 	ci := fs.GetConfig(gCtx)
