@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"slices"
 	"strings"
 	"time"
 
@@ -519,10 +520,18 @@ func (f *Fs) put(ctx context.Context, in io.Reader, src fs.ObjectInfo, options [
 	}
 	var hasher *hash.MultiHasher
 	if ht != hash.None {
-		hasher, err = hash.NewMultiHasherTypes(hash.NewHashSet(ht))
+		hashes := hash.NewHashSet(ht)
+		hasher, err = hash.NewMultiHasherTypes(hashes)
 		if err != nil {
 			return nil, err
 		}
+		// Let backends that hash during writes cache the verification hash.
+		for _, option := range options {
+			if requested, ok := option.(*fs.HashesOption); ok {
+				hashes |= requested.Hashes
+			}
+		}
+		options = append(slices.Clone(options), &fs.HashesOption{Hashes: hashes})
 		// unwrap the accounting
 		var wrap accounting.WrapFn
 		wrappedIn, wrap = accounting.UnWrap(wrappedIn)
